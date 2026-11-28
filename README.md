@@ -74,6 +74,20 @@ disp(outputFolder)
 
 獨立測試要在五折完成、設定固定後，使用全部 200 張訓練圖重訓，再評估另外 100 張測試圖。`runCV` 的輸出用於五折驗證。
 
+### 5. 獨立測試集評估
+
+由 A 執行 [`prepareTestData`](matlab/prepareTestData.m)，用 100 張測試圖和官方標籤 CSV（欄位 `sourceFile`、`label`）產出私有的 `test_dataset.mat`。接著執行 [`runFinalTest`](matlab/runFinalTest.m)：
+
+```matlab
+testResults = runFinalTest('path/to/train_dataset.mat', 'path/to/test_dataset.mat', ...
+    tempname(privateFolder));
+disp(testResults.summary)
+```
+
+`runFinalTest` 只用 200 張訓練圖擬合降維器與分類器，測試圖只做轉換與預測，標籤在所有預測完成後才用來算指標。輸出 `final_test_summary.csv`（可分享的彙總）、`test_roc.png`、`test_roc_curves.csv`、`final_run_config.json`，以及私有的 `test_confusion.csv`、`test_predictions.csv`、`final_models.mat`。
+
+Demo 時可直接開 [`runProject.m`](runProject.m) 逐節執行：第 1 節選訓練資料跑五折，第 2 節選測試資料跑最終評估。合成資料測試：`assertSuccess(runtests('tests/testRunFinalTest.m'))`。
+
 ## 新版 GitHub 協作流程
 
 1. 從團隊 repo 最新的 `develop/Phase-1` 開工作分支。功能用 `feature/<名稱>`，修正用 `fix/<名稱>`。分支名稱依這次工作命名。
