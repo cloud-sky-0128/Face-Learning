@@ -122,6 +122,35 @@ delete(fullfile(inputRoot, 'face_001.png'));
 verifyError(testCase, @() prepareTestData(inputRoot, outputRoot), 'FaceLab:InvalidTestCount');
 end
 
+function testAugmentedFeatures(testCase)
+[inputRoot, outputRoot] = createFolders(testCase);
+% Left half 200, right half 50: asymmetric, so the mirror differs from the original.
+I = zeros(640, 640, 3, 'uint8');
+I(:, 1:320, :) = 200;
+I(:, 321:640, :) = 50;
+fixture = fullfile(outputRoot, 'fixture.png');
+imwrite(I, fixture);
+for group = 1:50
+    for image = 1:2
+        copyfile(fixture, fullfile(inputRoot, sprintf('man_%03d_%d.png', group, image)));
+        copyfile(fixture, fullfile(inputRoot, sprintf('woman_%03d_%d.png', group, image)));
+    end
+end
+folder = prepareData(inputRoot, outputRoot);
+augmentPath = prepareAugmentation(inputRoot, folder);
+A = load(augmentPath);
+S = load(fullfile(folder, 'train_dataset.mat'));
+verifyEqual(testCase, A.sampleID, S.sampleID);
+verifyEqual(testCase, A.trainDataSha256, sha256File(fullfile(folder, 'train_dataset.mat')));
+% Flipping the image equals flipping the 32 x 32 feature grid.
+grid = reshape(S.X(1, :), 32, 32).';
+flipped = fliplr(grid).';
+verifyEqual(testCase, A.Xflip(1, :), flipped(:).', 'AbsTol', 1e-12);
+verifyEqual(testCase, A.Xdark(1, [1, 32]), [160, 40] / 255, 'AbsTol', 1e-12);
+verifyEqual(testCase, A.Xbright(1, [1, 32]), [240, 60] / 255, 'AbsTol', 1e-12);
+verifySize(testCase, A.Xflip, [200, 1024]);
+end
+
 function [inputRoot, outputRoot] = createFolders(testCase)
 root = tempname;
 mkdir(root);

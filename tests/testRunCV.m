@@ -81,6 +81,50 @@ testCase.verifyError(@() runCV(matPath, manifestPath, outputFolder), ...
 testCase.verifyFalse(isfolder(outputFolder));
 end
 
+function testAugmentationStaysInsideTrainingFolds(testCase)
+[matPath, manifestPath, manifest, outputFolder] = syntheticFiles(testCase);
+S = load(matPath);
+% Distinct, label-free shifts make each augmented copy identifiable.
+Xflip = S.X + 0.01;
+Xdark = 0.8 * S.X;
+Xbright = min(1, 1.2 * S.X);
+sampleID = S.sampleID;
+augmentSpec = struct('version', 'synthetic');
+trainDataSha256 = sha256File(matPath);
+augmentPath = fullfile(fileparts(matPath), 'train_augment.mat');
+save(augmentPath, 'Xflip', 'Xdark', 'Xbright', 'sampleID', 'augmentSpec', 'trainDataSha256');
+
+base = runCV(matPath, manifestPath, outputFolder, 'WriteROCPlot', false);
+flip = runCV(matPath, manifestPath, outputFolder + "_flip", 'WriteROCPlot', false, ...
+    'AugmentPath', augmentPath, 'Augmentation', "flip");
+bright = runCV(matPath, manifestPath, outputFolder + "_brightness", 'WriteROCPlot', false, ...
+    'AugmentPath', augmentPath, 'Augmentation', "brightness");
+testCase.verifyEqual(flip.foldMetrics.nTrain, repmat(320, 20, 1));
+testCase.verifyEqual(bright.foldMetrics.nTrain, repmat(480, 20, 1));
+testCase.verifyEqual(flip.foldMetrics.nValid, repmat(40, 20, 1));
+% Validation rows are the original rows, in the original folds.
+testCase.verifyEqual(flip.oofPredictions(:, {'sampleID', 'outerFold', 'yTrue'}), ...
+    base.oofPredictions(:, {'sampleID', 'outerFold', 'yTrue'}));
+config = jsondecode(fileread(fullfile(outputFolder + "_flip", 'run_config.json')));
+testCase.verifyEqual(config.augmentation.training, 'flip');
+testCase.verifyEqual(config.augmentation.validation, 'original');
+testCase.verifyEqual(config.augmentation.augmentSha256, sha256File(augmentPath));
+
+% Perturbed validation: training unchanged, validation replaced by the variant.
+dark = runCV(matPath, manifestPath, outputFolder + "_dark", 'WriteROCPlot', false, ...
+    'AugmentPath', augmentPath, 'ValidationVariant', "dark");
+testCase.verifyEqual(dark.foldMetrics.nTrain, repmat(160, 20, 1));
+testCase.verifyEqual(dark.reductionSummary.outputDim, base.reductionSummary.outputDim);
+testCase.verifyNotEqual(dark.oofPredictions.score_woman, base.oofPredictions.score_woman);
+
+testCase.verifyError(@() runCV(matPath, manifestPath, outputFolder + "_x", ...
+    'Augmentation', "flip"), 'FaceLab:CV:MissingAugmentation');
+trainDataSha256 = repmat('0', 1, 64);
+save(augmentPath, 'Xflip', 'Xdark', 'Xbright', 'sampleID', 'augmentSpec', 'trainDataSha256');
+testCase.verifyError(@() runCV(matPath, manifestPath, outputFolder + "_y", ...
+    'AugmentPath', augmentPath, 'Augmentation', "flip"), 'FaceLab:CV:AugmentationMismatch');
+end
+
 function [matPath, manifestPath, manifest, outputFolder] = syntheticFiles(testCase)
 folder = tempname;
 mkdir(folder);
