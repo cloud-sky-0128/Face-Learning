@@ -6,8 +6,15 @@ end
 
 isTest = nargin == 3;
 classNames = ["man"; "woman"];
+hasLabels = true;
 if isTest
-    [names, labels] = readOfficialLabels(testLabelFile);
+    if strlength(string(testLabelFile)) > 0
+        [names, labels] = readOfficialLabels(testLabelFile);
+    else
+        % No label CSV: read man/woman from the filename prefix, or build an
+        % unlabeled package that still yields per-image scores.
+        [names, labels, hasLabels] = labelsFromFileNames(imageRoot);
+    end
     expectedPerClass = 50;
     packageType = 'test';
     manifestName = 'test_data_manifest.csv';
@@ -27,17 +34,23 @@ else
 end
 names = names(:);
 labels = labels(:);
-classCounts = [sum(labels == classNames(1)); sum(labels == classNames(2))];
-if any(classCounts ~= expectedPerClass) || numel(names) ~= 2 * expectedPerClass
-    error('FaceLab:InvalidClassCounts', 'Expected exactly %d images of each class.', expectedPerClass);
+if hasLabels
+    classCounts = [sum(labels == classNames(1)); sum(labels == classNames(2))];
+    if any(classCounts ~= expectedPerClass) || numel(names) ~= 2 * expectedPerClass
+        error('FaceLab:InvalidClassCounts', 'Expected exactly %d images of each class.', expectedPerClass);
+    end
+    % Class first, then case-sensitive filename order. Apply one permutation to every field.
+    manRows = find(labels == classNames(1));
+    womanRows = find(labels == classNames(2));
+    [~, manOrder] = sort(names(manRows));
+    [~, womanOrder] = sort(names(womanRows));
+    order = [manRows(manOrder); womanRows(womanOrder)];
+else
+    if numel(names) ~= 2 * expectedPerClass
+        error('FaceLab:InvalidTestCount', 'Expected exactly %d test images.', 2 * expectedPerClass);
+    end
+    [~, order] = sort(names);
 end
-
-% Class first, then case-sensitive filename order. Apply one permutation to every field.
-manRows = find(labels == classNames(1));
-womanRows = find(labels == classNames(2));
-[~, manOrder] = sort(names(manRows));
-[~, womanOrder] = sort(names(womanRows));
-order = [manRows(manOrder); womanRows(womanOrder)];
 names = names(order);
 labels = labels(order);
 n = numel(names);
@@ -70,7 +83,7 @@ for k = 1:n
 end
 y = categorical(cellstr(labels), cellstr(classNames));
 if ~isequal(size(X), [n, preprocessSpec.featureCount]) || ...
-        any(~isfinite(X(:)) | X(:) < 0 | X(:) > 1) || any(isundefined(y))
+        any(~isfinite(X(:)) | X(:) < 0 | X(:) > 1) || (hasLabels && any(isundefined(y)))
     error('FaceLab:InvalidFeaturePackage', 'Feature package validation failed.');
 end
 
@@ -84,13 +97,24 @@ cleanup = onCleanup(@() removeStage(stageFolder));
 [~, token] = fileparts(stageFolder);
 finalFolder = fullfile(outputRoot, [packageType, '_package_', token]);
 datasetName = [packageType, '_dataset.mat'];
-save(fullfile(stageFolder, datasetName), 'X', 'y', 'sampleID', 'groupID', 'preprocessSpec', '-v7');
+if isTest
+    % Private test package only: keeps each score traceable to its image file.
+    sourceFile = cellstr(names);
+    save(fullfile(stageFolder, datasetName), 'X', 'y', 'sampleID', 'groupID', ...
+        'preprocessSpec', 'sourceFile', '-v7');
+else
+    save(fullfile(stageFolder, datasetName), 'X', 'y', 'sampleID', 'groupID', 'preprocessSpec', '-v7');
+end
 
 height = repmat(preprocessSpec.inputHeight, n, 1);
 width = repmat(preprocessSpec.inputWidth, n, 1);
 bitDepth = repmat(preprocessSpec.inputBitDepth * preprocessSpec.inputChannels, n, 1);
 readStatus = repmat("ok", n, 1);
-manifest = table(sampleID, groupID, cellstr(labels), cellstr(names), ...
+manifestLabels = labels;
+if ~hasLabels
+    manifestLabels = repmat("unlabeled", n, 1);
+end
+manifest = table(sampleID, groupID, cellstr(manifestLabels), cellstr(names), ...
     height, width, bitDepth, readStatus, 'VariableNames', ...
     {'sampleID', 'groupID', 'label', 'sourceFile', 'height', 'width', 'bitDepth', 'readStatus'});
 writetable(manifest, fullfile(stageFolder, manifestName));
@@ -131,6 +155,32 @@ if any(ismissing(names) | ismissing(labels)) || ...
         any(strlength(names) == 0 | names == "." | names == ".." | ...
             contains(names, ["/", "\", ":"])) || numel(unique(lower(names))) ~= numel(names)
     error('FaceLab:InvalidTestLabels', 'Use unique filenames without paths and official man/woman labels.');
+end
+end
+
+function [names, labels, hasLabels] = labelsFromFileNames(imageRoot)
+files = dir(imageRoot);
+files = files(~[files.isdir]);
+names = string({files.name});
+names = names(:);
+if ~isempty(names)
+    isImage = ~cellfun('isempty', regexpi(cellstr(names), '\.(png|jpe?g|bmp|tiff?)$', 'once'));
+    names = names(isImage);
+end
+if isempty(names)
+    error('FaceLab:NoTestImages', 'The test folder contains no image files.');
+end
+tokens = regexpi(cellstr(names), '^(man|woman)(?=[_\-\s.])', 'tokens', 'once');
+tagged = ~cellfun('isempty', tokens);
+if all(tagged)
+    labels = lower(string(cellfun(@(t) t{1}, tokens, 'UniformOutput', false)));
+    hasLabels = true;
+elseif ~any(tagged)
+    labels = repmat("", numel(names), 1);
+    hasLabels = false;
+else
+    error('FaceLab:MixedTestNames', ...
+        'Either every test filename starts with man or woman, or none does.');
 end
 end
 

@@ -4,6 +4,16 @@ function results = runCV(matPath, manifestPath, outputFolder, options)
 %   set of results to a new folder in the team's approved private location.
 %   GitCommit may be supplied for a reviewed Git snapshot. Code and input
 %   hashes are recorded even when running from an exported folder.
+%
+%   Augmentation study options (see prepareAugmentation):
+%     'AugmentPath'        train_augment.mat aligned with MATPATH
+%     'Augmentation'       "none" (default) | "flip" | "brightness"
+%                          Adds the augmented copies of each fold's TRAINING
+%                          rows only ("brightness" adds both x0.8 and x1.2).
+%                          Validation rows stay original.
+%     'ValidationVariant'  "original" (default) | "flip" | "dark" | "bright"
+%                          Replaces each fold's validation rows with that
+%                          variant to measure robustness; training is unchanged.
 
 arguments
     matPath (1,1) string
@@ -11,6 +21,11 @@ arguments
     outputFolder (1,1) string
     options.GitCommit (1,1) string = ""
     options.WriteROCPlot (1,1) logical = true
+    options.AugmentPath (1,1) string = ""
+    options.Augmentation (1,1) string {mustBeMember(options.Augmentation, ...
+        ["none", "flip", "brightness"])} = "none"
+    options.ValidationVariant (1,1) string {mustBeMember(options.ValidationVariant, ...
+        ["original", "flip", "dark", "bright"])} = "original"
 end
 
 [parentFolder, outputFolder] = outputLocation(outputFolder);
@@ -22,6 +37,10 @@ end
 methodOrder = ["PCA + Bayes"; "LDA + Bayes"; "PCA + MLP"; "LDA + MLP"];
 classOrder = ["man"; "woman"];
 config = runConfig(matPath, manifestPath, options.GitCommit, methodOrder, classOrder);
+augment = loadAugmentation(options, matPath);
+config.augmentation = struct('training', options.Augmentation, ...
+    'validation', options.ValidationVariant, 'augmentSha256', augment.sha256, ...
+    'spec', augment.spec);
 previousRng = rng;
 restoreRng = onCleanup(@() rng(previousRng));
 
@@ -38,6 +57,7 @@ historyRows = cell(10, 1);
 
 for fold = 1:5
     [training, validation] = loadFoldData(matPath, manifestPath, fold);
+    [training, validation] = applyAugmentation(training, validation, augment, options);
     for r = 1:numel(reducers)
         [trainFeatures, validationFeatures, reduction] = reduceFold( ...
             reducers(r), fold, fitReducers{r}, transformReducers{r}, training, validation.X);
@@ -82,6 +102,58 @@ results.summaryMetrics = summarizeFolds(results.foldMetrics, methodOrder);
 results.runConfig = config;
 mlpTrainingHistory = vertcat(historyRows{:});
 writeResults(parentFolder, outputFolder, results, mlpTrainingHistory, options.WriteROCPlot);
+end
+
+function augment = loadAugmentation(options, matPath)
+augment = struct('sha256', "", 'spec', struct(), 'data', struct());
+if options.Augmentation == "none" && options.ValidationVariant == "original"
+    return;
+end
+if strlength(options.AugmentPath) == 0 || ~isfile(options.AugmentPath)
+    error('FaceLab:CV:MissingAugmentation', ...
+        'Augmentation needs AugmentPath pointing to train_augment.mat.');
+end
+A = load(char(options.AugmentPath));
+S = load(char(matPath), 'sampleID');
+required = {'Xflip', 'Xdark', 'Xbright', 'sampleID', 'augmentSpec', 'trainDataSha256'};
+if ~all(isfield(A, required)) || ~isequal(string(A.sampleID(:)), string(S.sampleID(:))) || ...
+        ~strcmp(A.trainDataSha256, sha256File(matPath))
+    error('FaceLab:CV:AugmentationMismatch', ...
+        'train_augment.mat must be built from this exact train_dataset.mat.');
+end
+augment.sha256 = sha256File(options.AugmentPath);
+augment.spec = A.augmentSpec;
+augment.data = A;
+end
+
+function [training, validation] = applyAugmentation(training, validation, augment, options)
+% Augmented copies come only from this fold's training rows, so no
+% validation image (or its mirror) can reach any fit.
+A = augment.data;
+switch options.Augmentation
+    case "flip"
+        extra = {A.Xflip};
+    case "brightness"
+        extra = {A.Xdark, A.Xbright};
+    otherwise
+        extra = {};
+end
+rows = training.rowIndex;
+base = training;
+for k = 1:numel(extra)
+    training.X = [training.X; extra{k}(rows, :)];
+    training.y = [training.y(:); base.y(:)];
+    training.sampleID = [training.sampleID(:); base.sampleID(:)];
+    training.groupID = [training.groupID(:); base.groupID(:)];
+end
+switch options.ValidationVariant
+    case "flip"
+        validation.X = A.Xflip(validation.rowIndex, :);
+    case "dark"
+        validation.X = A.Xdark(validation.rowIndex, :);
+    case "bright"
+        validation.X = A.Xbright(validation.rowIndex, :);
+end
 end
 
 function [parentFolder, outputFolder] = outputLocation(outputFolder)
