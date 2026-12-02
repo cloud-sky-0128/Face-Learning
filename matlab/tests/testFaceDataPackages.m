@@ -81,6 +81,47 @@ verifyError(testCase, @() prepareTestData(inputRoot, labelFile, outputRoot), ...
     'FaceLab:InvalidTestLabels');
 end
 
+function testLabelsFromFileNames(testCase)
+[inputRoot, outputRoot] = createFolders(testCase);
+black = zeros(640, 640, 3, 'uint8');
+white = repmat(intmax('uint8'), 640, 640, 3);
+for k = 1:50
+    imwrite(black, fullfile(inputRoot, sprintf('Man_%02d.png', k)));
+    imwrite(white, fullfile(inputRoot, sprintf('woman-%02d.png', k)));
+end
+writelines("not an image", fullfile(inputRoot, 'notes.txt'));
+
+folder = prepareTestData(inputRoot, outputRoot);
+S = load(fullfile(folder, 'test_dataset.mat'));
+verifySize(testCase, S.X, [100, 1024]);
+verifyEqual(testCase, string(S.y), [repmat("man",50,1); repmat("woman",50,1)]);
+verifyEqual(testCase, S.X(:,1), [zeros(50,1); ones(50,1)]);
+verifyEqual(testCase, S.sourceFile([1, 100]), {'Man_01.png'; 'woman-50.png'});
+
+delete(fullfile(inputRoot, 'Man_01.png'));
+imwrite(black, fullfile(inputRoot, 'image-01.png'));
+verifyError(testCase, @() prepareTestData(inputRoot, outputRoot), 'FaceLab:MixedTestNames');
+end
+
+function testUnlabeledTestFolder(testCase)
+[inputRoot, outputRoot] = createFolders(testCase);
+gray = repmat(uint8(128), 640, 640, 3);
+for k = 1:100
+    imwrite(gray, fullfile(inputRoot, sprintf('face_%03d.png', 101 - k)));
+end
+folder = prepareTestData(inputRoot, outputRoot);
+S = load(fullfile(folder, 'test_dataset.mat'));
+verifySize(testCase, S.X, [100, 1024]);
+verifyTrue(testCase, all(isundefined(S.y)));
+verifyEqual(testCase, categories(S.y), {'man'; 'woman'});
+verifyEqual(testCase, S.sourceFile([1, 100]), {'face_001.png'; 'face_100.png'});
+manifest = readtable(fullfile(folder, 'test_data_manifest.csv'), 'TextType', 'string');
+verifyEqual(testCase, unique(manifest.label), "unlabeled");
+
+delete(fullfile(inputRoot, 'face_001.png'));
+verifyError(testCase, @() prepareTestData(inputRoot, outputRoot), 'FaceLab:InvalidTestCount');
+end
+
 function [inputRoot, outputRoot] = createFolders(testCase)
 root = tempname;
 mkdir(root);

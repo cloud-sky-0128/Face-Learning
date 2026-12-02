@@ -127,6 +127,33 @@ testCase.verifyError(@() runFinalTest(trainPath, testPath, outputFolder), ...
 testCase.verifyFalse(isfolder(outputFolder));
 end
 
+function testUnlabeledTestSetGivesScoresOnly(testCase)
+[trainPath, testPath, outputFolder] = syntheticFiles(testCase);
+S = load(testPath);
+labeled = runFinalTest(trainPath, testPath, outputFolder + "_labeled", 'WriteROCPlot', false);
+S.y = categorical(repmat(missing, 100, 1), ["man"; "woman"]);
+S.sourceFile = compose("face_%03d.png", (1:100)');
+save(testPath, '-struct', 'S');
+results = runFinalTest(trainPath, testPath, outputFolder);
+testCase.verifyTrue(all(isnan(results.summary.AUC) & isnan(results.summary.accuracy)));
+testCase.verifyEqual(results.summary.featureDim, [6; 1; 6; 1]);
+predictions = results.testPredictions;
+testCase.verifyEqual(height(predictions), 400);
+testCase.verifyTrue(all(ismissing(predictions.yTrue)));
+testCase.verifyEqual(predictions.sourceFile(1:2), ["face_001.png"; "face_002.png"]);
+% Labels never reach any fit, so scores match the labeled run exactly.
+testCase.verifyEqual(predictions.score_woman, labeled.testPredictions.score_woman, 'AbsTol', 1e-12);
+testCase.verifyTrue(all(isfile(fullfile(outputFolder, ["final_test_summary.csv", ...
+    "test_predictions.csv", "final_models.mat", "final_run_config.json"]))));
+testCase.verifyFalse(any(isfile(fullfile(outputFolder, ["test_confusion.csv", ...
+    "test_roc_curves.csv", "test_roc.png"]))));
+partial = S;
+partial.y(1:50) = "man";
+save(testPath, '-struct', 'partial');
+testCase.verifyError(@() runFinalTest(trainPath, testPath, outputFolder + "_partial"), ...
+    'FaceLab:Final:InvalidTestY');
+end
+
 function [trainPath, testPath, outputFolder] = syntheticFiles(testCase)
 folder = tempname;
 mkdir(folder);

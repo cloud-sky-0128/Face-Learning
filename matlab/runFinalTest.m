@@ -6,7 +6,9 @@ function results = runFinalTest(trainMatPath, testMatPath, outputFolder, options
 %   a new folder inside the team's approved private location.
 %
 %   Test rows never enter any fit. Test labels are read only after every
-%   prediction is made, and are used only to compute metrics.
+%   prediction is made, and are used only to compute metrics. An unlabeled
+%   test package (every y undefined) still gets per-image predictions and
+%   scores; accuracy, AUC, confusion counts and ROC files are then omitted.
 %
 %   Outputs (in OUTPUTFOLDER):
 %     final_test_summary.csv  aggregate metrics per method (shareable after review)
@@ -36,12 +38,13 @@ methodOrder = ["PCA + Bayes"; "LDA + Bayes"; "PCA + MLP"; "LDA + MLP"];
 train = loadPackage(trainMatPath);
 validateTrainDataset(train.X, train.y, train.sampleID, train.groupID);
 test = loadPackage(testMatPath);
-validateTestDataset(test);
+hasLabels = validateTestDataset(test);
 if ~isequal(train.preprocessSpec, test.preprocessSpec)
     error('FaceLab:Final:PreprocessMismatch', ...
         'Training and test packages must use the same preprocessSpec.');
 end
 config = runConfig(trainMatPath, testMatPath, options.GitCommit, methodOrder, classOrder);
+config.testLabelsAvailable = hasLabels;
 
 previousRng = rng;
 restoreRng = onCleanup(@() rng(previousRng));
@@ -84,7 +87,7 @@ for r = 1:numel(reducers)
 end
 
 % Labels are consulted only here, after every prediction already exists.
-[summary, confusion, predictions, rocCurves] = scoreAll(outcome, test, numel(yTrain));
+[summary, confusion, predictions, rocCurves] = scoreAll(outcome, test, numel(yTrain), hasLabels);
 
 if ~strcmp(config.trainDataSha256, sha256File(trainMatPath)) || ...
         ~strcmp(config.testDataSha256, sha256File(testMatPath))
@@ -93,7 +96,8 @@ end
 
 results = struct('summary', summary, 'confusion', confusion, 'testPredictions', predictions, ...
     'rocCurves', rocCurves, 'runConfig', config);
-writeResults(parentFolder, outputFolder, results, models, options.WriteROCPlot);
+writeResults(parentFolder, outputFolder, results, models, ...
+    options.WriteROCPlot && hasLabels, hasLabels);
 end
 
 function S = loadPackage(matPath)
@@ -109,19 +113,24 @@ if ~isempty(missing)
 end
 end
 
-function validateTestDataset(S)
+function hasLabels = validateTestDataset(S)
 if ~isa(S.X, 'double') || ~isreal(S.X) || ~isequal(size(S.X), [100, 1024]) || ...
         any(~isfinite(S.X(:))) || any(S.X(:) < 0 | S.X(:) > 1)
     error('FaceLab:Final:InvalidTestX', ...
         'Test X must be a real 100-by-1024 double matrix with values in [0, 1].');
 end
 y = S.y;
-if ~iscategorical(y) || numel(y) ~= 100 || any(isundefined(y)) || ...
+if ~iscategorical(y) || numel(y) ~= 100 || ...
         ~isequal(sort(string(categories(y))), ["man"; "woman"])
     error('FaceLab:Final:InvalidTestY', ...
-        'Test y must be 100 categorical labels with categories man and woman.');
+        'Test y must be 100 categorical values with categories man and woman.');
 end
-if sum(y == "man") ~= 50 || sum(y == "woman") ~= 50
+% All undefined means an unlabeled package; partly undefined is an error.
+hasLabels = ~all(isundefined(y));
+if hasLabels && any(isundefined(y))
+    error('FaceLab:Final:InvalidTestY', 'Test labels must be all defined or all undefined.');
+end
+if hasLabels && (sum(y == "man") ~= 50 || sum(y == "woman") ~= 50)
     error('FaceLab:Final:InvalidTestBalance', 'Expected 50 man and 50 woman test rows.');
 end
 ids = string(S.sampleID(:));
@@ -161,7 +170,11 @@ end
 scores = scores(:, columns);
 end
 
-function [summary, confusion, predictions, rocCurves] = scoreAll(outcome, test, nTrain)
+function [summary, confusion, predictions, rocCurves] = scoreAll(outcome, test, nTrain, hasLabels)
+if ~hasLabels
+    [summary, confusion, predictions, rocCurves] = predictionsOnly(outcome, test, nTrain);
+    return;
+end
 truth = string(test.y(:));
 actualWoman = truth == "woman";
 nTest = numel(truth);
@@ -184,9 +197,7 @@ for k = 1:numel(outcome)
         'sensitivityMan', sensitivityMan, 'sensitivityWoman', sensitivityWoman, ...
         'AUC', auc, 'featureDim', o.featureDim, 'numParameters', o.numParameters, ...
         'trainSeconds', o.trainSeconds, 'inferenceSeconds', o.inferenceSeconds);
-    predictionRows{k} = table(repmat(o.method, nTest, 1), string(test.sampleID(:)), ...
-        truth, o.labels, o.scores(:, 1), o.scores(:, 2), 'VariableNames', ...
-        {'method', 'sampleID', 'yTrue', 'yPred', 'score_man', 'score_woman'});
+    predictionRows{k} = predictionTable(o, test, truth);
     rocRows{k} = table(repmat(o.method, numel(fpr), 1), fpr, tpr, threshold, ...
         'VariableNames', {'method', 'fpr', 'tpr', 'threshold'});
 end
@@ -197,6 +208,35 @@ summary = full(:, {'method', 'nTrain', 'nTest', 'accuracy', 'balancedAccuracy', 
 confusion = full(:, {'method', 'tn', 'fp', 'fn', 'tp', 'sensitivityMan', 'sensitivityWoman'});
 predictions = vertcat(predictionRows{:});
 rocCurves = vertcat(rocRows{:});
+end
+
+function [summary, confusion, predictions, rocCurves] = predictionsOnly(outcome, test, nTrain)
+nTest = size(test.X, 1);
+rows = cell(numel(outcome), 1);
+predictionRows = cell(numel(outcome), 1);
+for k = 1:numel(outcome)
+    o = outcome{k};
+    rows{k} = struct('method', o.method, 'nTrain', nTrain, 'nTest', nTest, ...
+        'accuracy', NaN, 'balancedAccuracy', NaN, 'AUC', NaN, ...
+        'featureDim', o.featureDim, 'numParameters', o.numParameters, ...
+        'trainSeconds', o.trainSeconds, 'inferenceSeconds', o.inferenceSeconds);
+    predictionRows{k} = predictionTable(o, test, repmat(missing, nTest, 1));
+end
+summary = struct2table(vertcat(rows{:}));
+confusion = table();
+predictions = vertcat(predictionRows{:});
+rocCurves = table();
+end
+
+function T = predictionTable(o, test, truth)
+nTest = numel(o.labels);
+T = table(repmat(o.method, nTest, 1), string(test.sampleID(:)), ...
+    string(truth(:)), o.labels, o.scores(:, 1), o.scores(:, 2), 'VariableNames', ...
+    {'method', 'sampleID', 'yTrue', 'yPred', 'score_man', 'score_woman'});
+if isfield(test, 'sourceFile')
+    % Private: lets the demo show which file each score belongs to.
+    T.sourceFile = string(test.sourceFile(:));
+end
 end
 
 function [parentFolder, outputFolder] = outputLocation(outputFolder)
@@ -242,7 +282,7 @@ for name = ["runFinalTest", "validateTrainDataset", "fitPCA", "transformPCA", ..
 end
 end
 
-function writeResults(parentFolder, outputFolder, results, finalModels, writePlot)
+function writeResults(parentFolder, outputFolder, results, finalModels, writePlot, hasLabels)
 staging = tempname(char(parentFolder));
 [ok, message] = mkdir(staging);
 if ~ok
@@ -250,9 +290,11 @@ if ~ok
 end
 removeStaging = onCleanup(@() cleanupStaging(staging));
 writetable(results.summary, fullfile(staging, 'final_test_summary.csv'));
-writetable(results.confusion, fullfile(staging, 'test_confusion.csv'));
 writetable(results.testPredictions, fullfile(staging, 'test_predictions.csv'));
-writetable(results.rocCurves, fullfile(staging, 'test_roc_curves.csv'));
+if hasLabels
+    writetable(results.confusion, fullfile(staging, 'test_confusion.csv'));
+    writetable(results.rocCurves, fullfile(staging, 'test_roc_curves.csv'));
+end
 writelines(string(jsonencode(results.runConfig, 'PrettyPrint', true)), ...
     fullfile(staging, 'final_run_config.json'));
 save(fullfile(staging, 'final_models.mat'), 'finalModels');
