@@ -1,4 +1,4 @@
-function augmentPath = prepareAugmentation(trainRoot, packageFolder)
+function augmentPath = prepareAugmentation(trainRoot, packageFolder, options)
 %PREPAREAUGMENTATION Build augmented training features next to train_dataset.mat.
 %   AUGMENTPATH = PREPAREAUGMENTATION(TRAINROOT, PACKAGEFOLDER) reads every
 %   training PNG listed in PACKAGEFOLDER/data_manifest.csv, makes three
@@ -7,8 +7,11 @@ function augmentPath = prepareAugmentation(trainRoot, packageFolder)
 %
 %   Variants (rows aligned with train_dataset.mat by sampleID):
 %     Xflip    left-right mirror of the image
-%     Xdark    every RGB value times 0.8, rounded, saturated to 0..255
-%     Xbright  every RGB value times 1.2, rounded, saturated to 0..255
+%     Xdark    every RGB value times DarkGain (default 0.8), rounded, saturated to 0..255
+%     Xbright  every RGB value times BrightGain (default 1.2), rounded, saturated to 0..255
+%
+%   Options 'DarkGain', 'BrightGain' and 'FileName' (default train_augment.mat)
+%   build other gains next to the default file without replacing it.
 %
 %   Augmented rows are used only inside training folds (runCV option
 %   Augmentation) or as perturbed validation rows (runCV option
@@ -17,6 +20,9 @@ function augmentPath = prepareAugmentation(trainRoot, packageFolder)
 arguments
     trainRoot (1,1) string
     packageFolder (1,1) string
+    options.DarkGain (1,1) double {mustBePositive, mustBeLessThan(options.DarkGain, 1)} = 0.8
+    options.BrightGain (1,1) double {mustBeGreaterThan(options.BrightGain, 1)} = 1.2
+    options.FileName (1,1) string = "train_augment.mat"
 end
 matPath = fullfile(packageFolder, 'train_dataset.mat');
 manifestPath = fullfile(packageFolder, 'data_manifest.csv');
@@ -25,16 +31,16 @@ if ~isfile(matPath) || ~isfile(manifestPath)
         'The package folder must hold train_dataset.mat and data_manifest.csv.');
 end
 S = load(matPath, 'X', 'sampleID', 'preprocessSpec');
-options = detectImportOptions(manifestPath, 'TextType', 'string');
-options = setvartype(options, {'sampleID', 'sourceFile'}, 'string');
-manifest = readtable(manifestPath, options);
+importOptions = detectImportOptions(manifestPath, 'TextType', 'string');
+importOptions = setvartype(importOptions, {'sampleID', 'sourceFile'}, 'string');
+manifest = readtable(manifestPath, importOptions);
 if ~isequal(string(S.sampleID(:)), manifest.sampleID(:))
     error('FaceLab:Augment:Misaligned', 'data_manifest.csv rows do not match train_dataset.mat.');
 end
 
 augmentSpec = struct('version', 'FaceLab-augment-v1', ...
     'flip', 'fliplr on the 640x640x3 image before pooling', ...
-    'darkGain', 0.8, 'brightGain', 1.2, ...
+    'darkGain', options.DarkGain, 'brightGain', options.BrightGain,...
     'gainRule', 'uint8(double(I) * gain): round to nearest, saturate to 0..255', ...
     'pooling', S.preprocessSpec.version, ...
     'use', 'training folds only, or as perturbed validation rows; never the official test set');
@@ -54,8 +60,9 @@ for k = 1:n
 end
 sampleID = S.sampleID;
 trainDataSha256 = sha256File(matPath);
-augmentPath = fullfile(packageFolder, 'train_augment.mat');
+augmentPath = fullfile(packageFolder, options.FileName);
 save(augmentPath, 'Xflip', 'Xdark', 'Xbright', 'sampleID', 'augmentSpec', ...
     'trainDataSha256', '-v7');
-fprintf('Augmented features written: flip, dark (x0.8), bright (x1.2) for %d images.\n', n);
+fprintf('Augmented features written: flip, dark (x%g), bright (x%g) for %d images.\n', ...
+    options.DarkGain, options.BrightGain, n);
 end

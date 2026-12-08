@@ -14,6 +14,9 @@ function results = runCV(matPath, manifestPath, outputFolder, options)
 %     'ValidationVariant'  "original" (default) | "flip" | "dark" | "bright"
 %                          Replaces each fold's validation rows with that
 %                          variant to measure robustness; training is unchanged.
+%
+%   Preprocessing sensitivity study option (see runPreprocessSensitivity):
+%     'FeatureCount'       columns of X (default 1024, the formal contract)
 
 arguments
     matPath (1,1) string
@@ -26,6 +29,7 @@ arguments
         ["none", "flip", "brightness"])} = "none"
     options.ValidationVariant (1,1) string {mustBeMember(options.ValidationVariant, ...
         ["original", "flip", "dark", "bright"])} = "original"
+    options.FeatureCount (1,1) double {mustBeInteger, mustBePositive} = 1024
 end
 
 [parentFolder, outputFolder] = outputLocation(outputFolder);
@@ -37,6 +41,7 @@ end
 methodOrder = ["PCA + Bayes"; "LDA + Bayes"; "PCA + MLP"; "LDA + MLP"];
 classOrder = ["man"; "woman"];
 config = runConfig(matPath, manifestPath, options.GitCommit, methodOrder, classOrder);
+config.featureCount = options.FeatureCount;
 augment = loadAugmentation(options, matPath);
 config.augmentation = struct('training', options.Augmentation, ...
     'validation', options.ValidationVariant, 'augmentSha256', augment.sha256, ...
@@ -56,7 +61,7 @@ rocRows = cell(20, 1);
 historyRows = cell(10, 1);
 
 for fold = 1:5
-    [training, validation] = loadFoldData(matPath, manifestPath, fold);
+    [training, validation] = loadFoldData(matPath, manifestPath, fold, options.FeatureCount);
     [training, validation] = applyAugmentation(training, validation, augment, options);
     for r = 1:numel(reducers)
         [trainFeatures, validationFeatures, reduction] = reduceFold( ...
@@ -361,6 +366,9 @@ end
 function plotROCs(curves, summary, outputFile)
 fig = figure('Visible', 'off', 'Color', 'white', 'Position', [100 100 920 660]);
 closeFigure = onCleanup(@() close(fig));
+if exist('theme', 'file')
+    theme(fig, 'light');  % batch sessions may default to dark
+end
 layout = tiledlayout(fig, 2, 2, 'Padding', 'compact', 'TileSpacing', 'compact');
 for k = 1:height(summary)
     ax = nexttile(layout);

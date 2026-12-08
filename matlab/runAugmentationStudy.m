@@ -26,6 +26,7 @@ if isfolder(outputFolder) || isfile(outputFolder)
     error('FaceLab:Study:OutputExists', 'Choose a new output folder for this study.');
 end
 mkdir(outputFolder);
+spec = load(augmentPath, 'augmentSpec').augmentSpec;
 conditions = { ...
     "A0_normal",     "A", "normal",     "none",       "original"; ...
     "A1_brightness", "A", "brightness", "brightness", "original"; ...
@@ -52,6 +53,8 @@ for k = 1:size(conditions, 1)
         'validationVariant', 'method', 'nTrainPerFold', 'accuracyMean', 'accuracySD', ...
         'AUCMean', 'AUCSD', 'featureDimMax', 'numParametersMax', ...
         'trainSecondsMean', 'inferenceSecondsMean'});
+    t.darkGain = repmat(spec.darkGain, height(t), 1);
+    t.brightGain = repmat(spec.brightGain, height(t), 1);
     rows{k} = t;
 end
 study = vertcat(rows{:});
