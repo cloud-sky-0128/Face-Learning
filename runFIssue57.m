@@ -25,12 +25,13 @@ assert(~isempty(which('fitcnet')) && ~isempty(which('perfcurve')), ...
 % Synthetic checks run BEFORE any private training data are processed.
 testFiles = {fullfile(repoRoot,'tests','testPipelineTemplate.m'), ...
     fullfile(repoRoot,'tests','testComparePipelineResults.m')};
-testResults = [];
+testResultSets = cell(numel(testFiles),1);
 for k = 1:numel(testFiles)
     checked = runtests(testFiles{k});
     assertSuccess(checked);
-    testResults = [testResults; checked(:)]; %#ok<AGROW>
+    testResultSets{k} = checked(:);
 end
+testResults = vertcat(testResultSets{:});
 taskFolder = string(tempname(char(privateParent))); mkdir(taskFolder);
 diary(fullfile(taskFolder,'f_issue57_log.txt'));
 closeLog = onCleanup(@() diary('off'));
