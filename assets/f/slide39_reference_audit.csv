@@ -1,0 +1,14 @@
+metric,actual,slideValue,tolerance,matchesDisplayedPrecision
+PCA dimensions A0,159,159,0,1
+PCA dimensions A2,319,319,0,1
+Tail variance ratio,2.37426957667633,2.37,0.005,1
+Leading absolute LLR,9.32032849656602,9.3,0.05,1
+Tail absolute LLR,115.55930066606,115.6,0.05,1
+Tail / leading LLR,12.398629587855904,12,0.5,1
+Share tail favours man,1,1,0,1
+Share predicted man,1,1,0,1
+Fixed-q minimum AUC,0.931,0.93,0.005,1
+Fixed-q maximum AUC,0.941,0.94,0.005,1
+Fixed-q minimum accuracy,0.815,0.815,0.0005,1
+Fixed-q maximum accuracy,0.855,0.855,0.0005,1
+LDA + MLP A2 AUC,0.9805,0.981,0.0005,1
