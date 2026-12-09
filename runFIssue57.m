@@ -1,4 +1,4 @@
-function taskFolder = runFIssue57(trainRoot, privateParent)
+function taskFolder = runFIssue57(trainRoot, privateParent, options)
 %RUNFISSUE57 Training-only execution and handoff for issue #57.
 % With no arguments, select the NEW training PNG folder and a private output
 % parent. This repeats the prepareData -> prepareFHandoff -> runCV sequence
@@ -7,6 +7,7 @@ function taskFolder = runFIssue57(trainRoot, privateParent)
 arguments
     trainRoot (1,1) string = ""
     privateParent (1,1) string = ""
+    options.GitCommit (1,1) string = ""
 end
 repoRoot = fileparts(mfilename('fullpath'));
 addpath(fullfile(repoRoot,'matlab'),'-begin');
@@ -24,7 +25,12 @@ assert(~isempty(which('fitcnet')) && ~isempty(which('perfcurve')), ...
 % Synthetic checks run BEFORE any private training data are processed.
 testFiles = {fullfile(repoRoot,'tests','testPipelineTemplate.m'), ...
     fullfile(repoRoot,'tests','testComparePipelineResults.m')};
-for k = 1:numel(testFiles), assertSuccess(runtests(testFiles{k})); end
+testResults = [];
+for k = 1:numel(testFiles)
+    checked = runtests(testFiles{k});
+    assertSuccess(checked);
+    testResults = [testResults; checked(:)]; %#ok<AGROW>
+end
 taskFolder = string(tempname(char(privateParent))); mkdir(taskFolder);
 diary(fullfile(taskFolder,'f_issue57_log.txt'));
 closeLog = onCleanup(@() diary('off'));
@@ -33,9 +39,9 @@ package = prepareData(trainRoot,taskFolder);
 matPath = fullfile(package,'train_dataset.mat');
 [~,~,paths] = prepareFHandoff(matPath);
 baselineFolder = fullfile(taskFolder,'baseline');
-baseline = runCV(matPath,paths.manifest,baselineFolder);
+baseline = runCV(matPath,paths.manifest,baselineFolder,'GitCommit',options.GitCommit);
 studyFolder = fullfile(taskFolder,'f_pipeline');
-runFPipeline(matPath,paths.manifest,studyFolder);
+runFPipeline(matPath,paths.manifest,studyFolder,'GitCommit',options.GitCommit);
 
 % Only F is received so far; A-E stay explicitly missing for the 12/12 audit.
 member = ["A";"B";"C";"D";"E";"F"];
@@ -50,6 +56,10 @@ comparePipelineResults(fullfile(baselineFolder,'summary_metrics.csv'),submission
 
 % This folder is an allow-list of aggregate files to review before assets/.
 shareFolder = fullfile(taskFolder,'public_assets'); mkdir(shareFolder);
+testSummary = table(string({testResults.Name}).',[testResults.Passed].', ...
+    [testResults.Failed].',[testResults.Incomplete].',[testResults.Duration].', ...
+    'VariableNames',{'name','passed','failed','incomplete','durationSeconds'});
+writetable(testSummary,fullfile(shareFolder,'f_synthetic_tests.csv'));
 copyfile(fullfile(baselineFolder,'summary_metrics.csv'),fullfile(shareFolder,'f_baseline_summary.csv'));
 copyfile(fullfile(baselineFolder,'cv_roc.png'),fullfile(shareFolder,'f_baseline_roc.png'));
 copyfile(fullfile(studyFolder,'f_pipeline_summary.csv'),shareFolder);

@@ -9,6 +9,7 @@ arguments
     manifestPath (1,1) string
     outputFolder (1,1) string
     options.WriteROCPlot (1,1) logical = true
+    options.GitCommit (1,1) string = ""
 end
 [parent,~,~] = fileparts(outputFolder);
 if strlength(parent) == 0, parent = string(pwd); end
@@ -27,7 +28,7 @@ for c = 1:3
         'FitClassifier',@fitMLP,'PredictClassifier',@predictMLP, ...
         'ParameterCount',@countNetworkParameters, ...
         'TrainingAugmentation',conditions(c,2),'ValidationVariant',conditions(c,3), ...
-        'WriteROCPlot',options.WriteROCPlot);
+        'WriteROCPlot',options.WriteROCPlot,'GitCommit',options.GitCommit);
     s = result.summaryMetrics;
     s = addvars(s,id,conditions(c,2),conditions(c,3), ...
         max(result.foldMetrics.nTrain),'Before',1,'NewVariableNames', ...

@@ -19,6 +19,7 @@ arguments
     options.ValidationVariant (1,1) string {mustBeMember(options.ValidationVariant,["original","flip"])} = "original"
     options.FeatureCount (1,1) double {mustBeInteger,mustBePositive} = 1024
     options.WriteROCPlot (1,1) logical = true
+    options.GitCommit (1,1) string = ""
 end
 hooks = {options.FitReducer, options.TransformReducer, ...
     options.FitClassifier, options.PredictClassifier, options.ParameterCount};
@@ -44,9 +45,14 @@ for h = 1:4
     source = functions(hooks{h});
     if ~isempty(source.file), config.adapterSha256{h} = sha256File(source.file); end
 end
-[gitStatus, revision] = system(sprintf('git -C "%s" rev-parse HEAD', repoRoot));
-config.gitCommit = "";
-if gitStatus == 0, config.gitCommit = string(strtrim(revision)); end
+config.gitCommit = options.GitCommit;
+if strlength(config.gitCommit) > 0 && isempty(regexp(config.gitCommit,'^[0-9a-fA-F]{7,40}$','once'))
+    error('FaceLab:Pipeline:InvalidGitCommit','GitCommit must be a Git revision hash.');
+end
+if strlength(config.gitCommit) == 0
+    [gitStatus, revision] = system(sprintf('git -C "%s" rev-parse HEAD', repoRoot));
+    if gitStatus == 0, config.gitCommit = string(strtrim(revision)); end
+end
 previousRng = rng;
 restoreRng = onCleanup(@() rng(previousRng));
 foldRows = cell(5,1); predictionRows = cell(5,1); rocRows = cell(5,1);
