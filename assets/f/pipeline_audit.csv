@@ -1,0 +1,7 @@
+member,method,status,dataMatch,foldsMatch,releaseMatch,metricsMatch,passed,detail
+A,,missing,0,0,0,0,0,Summary file not received
+B,,missing,0,0,0,0,0,Summary file not received
+C,,missing,0,0,0,0,0,Summary file not received
+D,,missing,0,0,0,0,0,Summary file not received
+E,,missing,0,0,0,0,0,Summary file not received
+F,LDA + MLP,passed,1,1,1,1,1,

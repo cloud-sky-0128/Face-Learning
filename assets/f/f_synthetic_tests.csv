@@ -1,0 +1,9 @@
+name,passed,failed,incomplete,durationSeconds
+testPipelineTemplate/testFlipMatchesPixelPooling,1,0,0,0.472122
+testPipelineTemplate/testUnfilledTemplateStops,1,0,0,0.269774
+testPipelineTemplate/testTrainingBoundaryAndReversedScores,1,0,0,3.484071
+testPipelineTemplate/testRejectsMisalignedManifest,1,0,0,0.385453
+testPipelineTemplate/testRealLdaMlpMatchesRunCv,1,0,0,3.033315
+testComparePipelineResults/testMissingMembersAndTimingDifferences,1,0,0,0.709599
+testComparePipelineResults/testDifferentDataCannotPassEvenWithMatchingNumbers,1,0,0,0.379147
+testComparePipelineResults/testAugmentationCannotMasqueradeAsBaseline,1,0,0,0.297628

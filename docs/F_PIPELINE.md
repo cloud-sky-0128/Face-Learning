@@ -43,4 +43,4 @@ report = comparePipelineResults(referenceSummary, submissionsCSV, outputCSV);
 
 這裡的 LLR 為 `log p(z|man) - log p(z|woman)`，正值偏向 man。2.37 是各折「第 160 維以後驗證／訓練變異數比的中位數」再取五折平均；12 倍則是已彙總的尾段／前段平均絕對 LLR 之比，不是每張影像的比值平均。
 
-本機授權到期時，請在 MATLAB Online 執行。未取得實際測試紀錄前，不勾選 #57 的重跑驗收；A–E 未收齊前，不宣稱六人核對完成。
+本次已在 MATLAB Online 執行，8 個合成測試均通過，F 與 runCV 的核對為 passed；詳見 [實際結果與來源](../assets/f/PROVENANCE.md)。A–E 尚待 12/12 收件後核對。只要重畫 F 的彙總圖，可執行 `plotFPipelineSummary(summaryCSV, outputPNG)`，不必重跑模型。

@@ -38,21 +38,8 @@ end
 study = vertcat(rows{:});
 writetable(study,fullfile(outputFolder,'f_pipeline_summary.csv'));
 if options.WriteROCPlot
-    fig = figure('Visible','off','Color','white','Position',[100,100,1100,430]);
-    closeFigure = onCleanup(@() close(fig));
-    if exist('theme','file'), theme(fig,'light'); end
-    layout = tiledlayout(fig,1,2,'TileSpacing','compact');
-    labels = {'A0 original','A2 train + flip','B3 validation flip'};
-    ax = nexttile(layout); bar(ax,1:3,100*study.accuracyMean); hold(ax,'on');
-    errorbar(ax,1:3,100*study.accuracyMean,100*study.accuracySD,'.k','LineWidth',1.2);
-    set(ax,'XTick',1:3,'XTickLabel',labels); ylim(ax,[0,105]); grid(ax,'on');
-    ylabel(ax,'Accuracy (%)'); title(ax,'Five-fold mean +/- sample SD');
-    ax = nexttile(layout); bar(ax,1:3,study.AUCMean); hold(ax,'on');
-    errorbar(ax,1:3,study.AUCMean,study.AUCSD,'.k','LineWidth',1.2);
-    set(ax,'XTick',1:3,'XTickLabel',labels); ylim(ax,[0,1.05]); grid(ax,'on');
-    ylabel(ax,'AUC (positive class: woman)'); title(ax,'Five-fold mean +/- sample SD');
-    title(layout,'F | LDA + MLP | training augmentation and validation perturbation are distinct');
-    exportgraphics(fig,fullfile(outputFolder,'f_lda_mlp_flip.png'),'Resolution',180);
+    plotFPipelineSummary(fullfile(outputFolder,'f_pipeline_summary.csv'), ...
+        fullfile(outputFolder,'f_lda_mlp_flip.png'));
 end
 % A reference cross-check, not a declaration that these are the new results.
 repoRoot = fileparts(fileparts(mfilename('fullpath')));

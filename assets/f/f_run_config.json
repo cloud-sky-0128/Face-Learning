@@ -1,0 +1,87 @@
+{
+  "gitCommit": "d10984d1ddff874ebb8c8260b4579e03afbcdf5f",
+  "matlabRelease": "2026b",
+  "matlabVersion": "26.2.0.3468271 (R2026b) Update 2",
+  "platform": "GLNXA64",
+  "toolboxes": [
+    {
+      "Name": "MATLAB",
+      "Version": "26.2",
+      "Release": "(R2026b)",
+      "Date": "22-May-2026"
+    },
+    {
+      "Name": "Statistics and Machine Learning Toolbox",
+      "Version": "26.2",
+      "Release": "(R2026b)",
+      "Date": "11-Jun-2026"
+    }
+  ],
+  "dataContractVersion": "1.1",
+  "projectSpecificationVersion": "1.1",
+  "outerFolds": 5,
+  "foldSeed": 2026,
+  "foldGenerator": "twister",
+  "positiveClass": "woman",
+  "scoreColumnOrder": [
+    "man",
+    "woman"
+  ],
+  "methods": [
+    "PCA + Bayes",
+    "LDA + Bayes",
+    "PCA + MLP",
+    "LDA + MLP"
+  ],
+  "trainDataSha256": "415068d2789747533d4575a4acf35fb62856822a240f2d1143af51202b29919a",
+  "foldManifestSha256": "9f296217c310350614fba8571fcddb6cc5a0596be5896f82762b9bac7e820b34",
+  "pca": {
+    "dimensionRule": "rank of centered training matrix"
+  },
+  "lda": {
+    "outputDimension": 1,
+    "solver": "SVD Moore-Penrose minimum norm"
+  },
+  "bayes": {
+    "distribution": "normal",
+    "prior": "empirical",
+    "parameterCount": "Count fitted Gaussian means and standard deviations; exclude priors."
+  },
+  "mlp": {
+    "hiddenUnits": 10,
+    "activation": "relu",
+    "standardize": true,
+    "lambda": 0,
+    "iterationLimit": 1000,
+    "rngSeed": 2026,
+    "parameterCount": "Count network weights and biases; exclude standardization statistics."
+  },
+  "timing": {
+    "trainSeconds": "Reducer fit + training transform + classifier fit",
+    "inferenceSeconds": "Validation transform + classifier predict for all 40 rows",
+    "scope": "Wall-clock seconds; excludes data loading, metric computation and output"
+  },
+  "roc": "Computed separately for each fold from woman scores; five-fold sample SD.",
+  "codeSha256": {
+    "runCV": "fbe6c309296f2cf828f483115108f96a5c670b063ff4ff485e299a78486fd05b",
+    "loadFoldData": "508b2c5d67b7a9d688c41693d70987fc8467654ae102b83bc82088e13545ba9d",
+    "validateTrainDataset": "896e2cd88f2feb14eb4de7d7fa2fbd1fb03df6bcbf5f03648c7a3e889c4e79f9",
+    "validateFoldManifest": "60b5d390627f248340a9c60178c0cfee1b2b8488e5f06fb42e692de535618d37",
+    "fitPCA": "e9fa13689063a3a3cbf9d13c5703c51cb2209bbedd06fd251c56527b728179d0",
+    "transformPCA": "0f8aa9428e65c0da44d51fc249553e642ad0475d91c40aa8e4c1e7b323c3e7e0",
+    "fitLDA": "68ace537957174681f3bb7a1bd4c1f8406eb9285bc59423f9a379c7171dea943",
+    "transformLDA": "5ab54b7462942ee78fae4578c59f0218bfb36f72e4faa71d1276bcd2e7d049ab",
+    "fitBayes": "9cb77f56e6b12ad6775ba20cfdc7e15e1be69fa1b969242595a0e689a7cb2ae9",
+    "predictBayes": "b87fc9348a08998533351783a2c97402c72a9d8c27cec7f961382bb8ea3c110e",
+    "fitMLP": "9bb931b41b7adcb396848dca5b62689ebfe90196bd7736b5b33d6435517ac0b1",
+    "predictMLP": "e3d209f87d1c1b684c264fef5ef6924fd1805a1f2a2b2a270c1d8117a297a1ba"
+  },
+  "featureCount": 1024,
+  "augmentation": {
+    "training": "none",
+    "validation": "original",
+    "augmentSha256": "",
+    "spec": {}
+  },
+  "environmentExportNote": "The public toolbox list includes only MATLAB and Statistics and Machine Learning Toolbox. The full original environment record remains private."
+}
